@@ -36,6 +36,10 @@ async function showClassMerger() {
         <h3 class="panel-title">Element Classes</h3>
         <div class="class-list">${classListHTML}</div>
         <input type="text" id="new-class-name" class="class-input" placeholder="New class name">
+        <label class="checkbox-label">
+          <input type="checkbox" id="remove-original" class="checkbox-input">
+          <span>Remove original classes</span>
+        </label>
         <button id="merge-btn" class="merge-button">
           <span id="merge-text">Merge Classes</span>
         </button>
@@ -55,12 +59,19 @@ async function showClassMerger() {
 async function mergeClasses() {
   const selectedElement = await webflow.getSelectedElement();
   const newClassName = document.getElementById('new-class-name').value.trim();
+  const removeOriginal = document.getElementById('remove-original').checked;
   const mergeBtn = document.getElementById('merge-btn');
   const mergeText = document.getElementById('merge-text');
   const mergeStatus = document.getElementById('merge-status');
   
   if (!newClassName) {
     webflow.notify({ type: 'Error', message: 'Enter a class name.' });
+    return;
+  }
+
+  // Validate class name format
+  if (!/^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(newClassName)) {
+    webflow.notify({ type: 'Error', message: 'Invalid class name format.' });
     return;
   }
   
@@ -88,7 +99,7 @@ async function mergeClasses() {
     mergeStatus.style.display = 'block';
 
     const breakpoints = ["xxl", "xl", "large", "main", "medium", "small", "tiny"];
-    const pseudoStates = ["noPseudo", "hover", "active", "pressed", "visited", "focus", "focus-visible", "focus-within", "placeholder", "first-child", "last-child", "nth-child(odd)", "nth-child(even)", "before", "after"];
+    const pseudoStates = ["noPseudo", "hover", "active", "pressed", "visited", "focus", "focus-visible", "focus-within", "placeholder", "first-child", "last-child", "before", "after"];
     
     let totalProperties = 0;
 
@@ -96,7 +107,12 @@ async function mergeClasses() {
     const newStyle = await webflow.createStyle(newClassName);
     
     // Iterate through all breakpoints and pseudo-states
-    for (const breakpoint of breakpoints) {
+    for (let i = 0; i < breakpoints.length; i++) {
+      const breakpoint = breakpoints[i];
+      
+      // Update progress indicator
+      mergeStatus.textContent = `Processing ${breakpoint}... (${i + 1}/${breakpoints.length})`;
+      
       for (const pseudo of pseudoStates) {
         const mergedProperties = {};
         
@@ -121,7 +137,11 @@ async function mergeClasses() {
     }
     
     // Apply new style to element
-    await selectedElement.setStyles([newStyle]);
+    if (removeOriginal) {
+      await selectedElement.setStyles([newStyle]);
+    } else {
+      await selectedElement.setStyles([...currentStyles, newStyle]);
+    }
     
     webflow.notify({ 
       type: 'Success', 
@@ -129,6 +149,10 @@ async function mergeClasses() {
     });
     
     document.getElementById('new-class-name').value = '';
+    document.getElementById('remove-original').checked = false;
+    
+    // Refresh the UI to show updated classes
+    await showClassMerger();
     
   } catch (err) {
     webflow.notify({ type: 'Error', message: `Error: ${err.message}` });
@@ -141,8 +165,9 @@ async function mergeClasses() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  document.getElementById('merge-btn').addEventListener('click', mergeClasses);
+  // Initial load
+  showClassMerger();
   
-  // Listen for element selection changes
-  setInterval(showClassMerger, 1000);
+  // Subscribe to element selection changes instead of polling
+  webflow.subscribe('selectedelement', showClassMerger);
 });
